@@ -14,6 +14,7 @@ tags: [Polarion,Docker,Eclipse,2506,ARM,开发环境]
 - [这套环境的启动模型](#这套环境的启动模型)
 - [将安装目录放到外置磁盘](#将安装目录放到外置磁盘)
 - [使用 Docker 安装并提取 Polarion 2506](#使用-docker-安装并提取-polarion-2506)
+- [修复 macOS ARM 的图表和公式渲染器](#修复-macos-arm-的图表和公式渲染器)
 - [配置 30 天试用](#配置-30-天试用)
 - [2506 与 22R1 并行运行](#2506-与-22r1-并行运行)
 - [Eclipse/PDE 启动注意事项](#eclipsepde-启动注意事项)
@@ -22,7 +23,7 @@ tags: [Polarion,Docker,Eclipse,2506,ARM,开发环境]
 
 # 前言
 
-在[《Polarion-Docker-开发环境搭建》](/Toss-notes/polarion-docker-dev.html)中，我记录了使用 Docker 管理多个 Polarion 版本的基本思路；[《Polarion-Arm-环境修复》](/Toss-notes/polarion-arm-fix.html)则记录了 ARM 环境下的兼容性问题。
+在[《Polarion-Docker-开发环境搭建》](/Toss-notes/polarion-docker-dev.html)中，我记录了使用 Docker 管理多个 Polarion 版本的基本思路；[《Polarion-Arm-环境修复》](/Toss-notes/polarion-arm-fix.html)则记录了 ARM 环境下的兼容性问题。后续的容器重建和 stale PID 处理见[《Polarion-2506-Docker重建与ARM修复》](/Toss-notes/polarion-2506-docker-rebuild.html)。
 
 这次客户使用的是 Polarion 2506。实际开发时，我并不希望让容器直接启动 Polarion Java 应用，而是继续使用 Eclipse/PDE 启动。Docker 的职责是完成 Linux 环境下的安装、初始化 PostgreSQL 和 Apache，并把完整安装树提取到宿主机；Eclipse 负责加载对应版本的插件和启动 Java 应用。
 
@@ -118,6 +119,48 @@ docker run -d \
 ```
 
 容器内的 PostgreSQL 默认只监听回环地址，而 Java 在宿主机上运行时需要通过宿主机端口访问它。因此，依赖服务启动脚本需要把 PostgreSQL 调整为监听 Docker 私有网络，并只通过 `127.0.0.1:25433` 暴露给本机开发环境。
+
+# 修复 macOS ARM 的图表和公式渲染器
+
+2506 安装包中的 `com.polarion.alm.ui_3.25.6/node/bin/node` 是 Linux x86_64 的 Node 10.15.0。当前环境的宿主机是 macOS ARM64，Eclipse/PDE 启动 Java 后会直接执行这个文件，因此会出现：
+
+```text
+cannot execute binary file
+exit code = 126
+Connect to 127.0.0.1:34567 failed: Connection refused
+```
+
+这里的 `Connection refused` 是后果，不是根因：Highcharts 子进程已经因为架构不匹配退出，Polarion 随后访问它的端口自然会失败。
+
+Docker 容器是 Linux，而 Eclipse/PDE 运行在 macOS 宿主机上，所以不能在 Dockerfile 中把 macOS Node 替换进 Linux 容器。安装树提取到宿主机后，只替换插件目录中的 `node/bin/node`，并保留 Polarion 自带的转换脚本和 `node_modules`。
+
+本机使用 ARM64 Node 18.20.8 修复：
+
+```bash
+cd Polarion_Docker_Development_Environment/polarion2506
+source .env.local
+./polarion2506-arm-node.sh apply
+./polarion2506-arm-node.sh verify
+```
+
+脚本会备份原文件：
+
+```text
+node/bin/node.polarion-x86_64-original
+```
+
+只要再次执行 `verify`，就可以确认当前 `node` 是 macOS ARM64，并且 `highcharts-convert-8.0.3.js`、`mj-formula-convert.js` 和 `node_modules` 仍然存在。不要使用 Linux ARM64 ELF 文件，也不要把 Node 25 等 Current 版本作为默认替换品。
+
+启动或重启 `Polarion2506.launch` 后，可直接验证两个真实渲染器：
+
+```bash
+curl -fsS -X POST -H 'Content-Type: application/json' \
+  --data '{"status":true}' http://127.0.0.1:34567/
+# OK
+
+curl -fsS -X POST -H 'Content-Type: application/json' \
+  --data '{"formula":"x^2"}' http://127.0.0.1:34568/ | rg '<svg'
+```
 
 # 配置 30 天试用
 
