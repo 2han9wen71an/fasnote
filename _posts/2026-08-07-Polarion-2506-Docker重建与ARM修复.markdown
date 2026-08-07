@@ -213,6 +213,10 @@ ps auxww | rg 'com\.polarion\.core\.boot\.app|Polarion2506-runtime'
 
 如果能看到 Java PID，说明 Polarion 已经启动，直接使用当前实例，或在 Eclipse 的 Debug/Console 视图中点击 Terminate 后再启动。只有确认 Java 已退出、`lsof` 没有输出后，才能清理残留锁：
 
+本次现场通过 `lsof` 确认，锁文件由宿主机 Java PID `77314` 持有。该进程命令行包含 `-Declipse.pde.launch=true`、`-application com.polarion.core.boot.app` 和 2506 runtime 的 `-data` 工作区。
+
+因此这不是容器自动启动导致的重复 Java，而是之前的 Eclipse/PDE 实例仍在运行。此时直接访问 `http://localhost:25080/polarion/` 即可；本次验证返回 HTTP 200。
+
 ```bash
 rm -f \
   /Volumes/Data/Polarion/Polarion2506-runtime/data/workspace/.metadata/.lock \

@@ -196,7 +196,7 @@ Apache 在容器内还需要把 AJP 请求转发到宿主机的 `25089`，而不
 先确认依赖容器在运行：
 
 ```bash
-test "$(docker inspect -f '{{.State.Status}}' polarion2506-services)" = running
+test "$(docker inspect -f '{% raw %}{{.State.Status}}{% endraw %}' polarion2506-services)" = running
 ```
 
 再确认 2506 Java 进程使用了正确的运行时目录：
