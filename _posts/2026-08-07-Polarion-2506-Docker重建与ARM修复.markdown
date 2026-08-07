@@ -21,7 +21,9 @@ tags: [Polarion,Docker,2506,ARM,重建,开发环境]
 
 # 问题背景
 
-前一篇[《Polarion-2506-本地开发与30天试用》](/Toss-notes/polarion-2506-dev.html)记录了 2506 的开发环境：Docker 负责安装、提取运行时，并提供 PostgreSQL/Apache；Polarion Java 仍然由 Eclipse/PDE 启动。
+前一篇[《Polarion-2506-本地开发与30天试用》](/Toss-notes/polarion-2506-dev.html)记录了 2506 的开发环境。Docker 负责安装、提取运行时，并提供 PostgreSQL/Apache。
+
+Polarion Java 仍然由 Eclipse/PDE 启动。
 
 这次重启 Docker 时，我曾经保留了下面三个容器：
 
@@ -53,7 +55,11 @@ Polarion 的 `bin/postgresql-polarion.init` 会使用：
 /var/run/polarion/pg.pid
 ```
 
-这个 PID 文件位于容器自己的可写层，不在外置运行目录里。之前容器退出后，容器层仍然保留了旧 PID；下一次执行 `docker start` 时，脚本看到 PID 文件就直接走 `status`，但这个 PID 已经不对应当前容器中的 PostgreSQL，于是启动脚本以退出码 1 结束，Apache 也不会继续启动。
+这个 PID 文件位于容器自己的可写层，不在外置运行目录里。
+
+之前容器退出后，容器层仍然保留了旧 PID；下一次执行 `docker start` 时，脚本看到 PID 文件就直接走 `status`。
+
+但这个 PID 已经不对应当前容器中的 PostgreSQL，于是启动脚本以退出码 1 结束，Apache 也不会继续启动。
 
 即使把 stale PID 清掉，三个副本仍然不能并行运行，因为它们会竞争：
 
@@ -70,7 +76,9 @@ Polarion 的 `bin/postgresql-polarion.init` 会使用：
 
 [Polarion_Docker_Development_Environment](https://github.com/2han9wen71an/Polarion_Docker_Development_Environment)
 
-仓库中的 `polarion2506/polarion2506-parallel.sh` 虽然保留了 `parallel` 这个历史名称，但它只管理一个 2506 依赖容器 `polarion2506-services`。这里的 parallel 指它可以和已有的 Polarion 22R1 容器共存，不是指创建多个 2506 副本。
+仓库中的 `polarion2506/polarion2506-parallel.sh` 虽然保留了 `parallel` 这个历史名称，但它只管理一个 2506 依赖容器 `polarion2506-services`。
+
+这里的 parallel 指它可以和已有的 Polarion 22R1 容器共存，不是指创建多个 2506 副本。
 
 清理旧副本时，只删除容器对象，不删除外置数据：
 
@@ -96,7 +104,9 @@ polarion2506-services
 
 ## 重建镜像
 
-镜像中已经加入 stale PID 的安全处理：启动 PostgreSQL 前会检查 `/var/run/polarion/pg.pid`，只有当 PID 无效、对应进程不是 PostgreSQL，或不是当前 `data/postgres-data` 时才删除它。Dockerfile 也显式安装了 `procps`，供进程检查使用。
+镜像中已经加入 stale PID 的安全处理：启动 PostgreSQL 前会检查 `/var/run/polarion/pg.pid`，只有当 PID 无效、对应进程不是 PostgreSQL，或不是当前 `data/postgres-data` 时才删除它。
+
+Dockerfile 也显式安装了 `procps`，供进程检查使用。
 
 在仓库目录中构建：
 
@@ -158,7 +168,9 @@ cannot execute binary file
 exit code 126
 ```
 
-容器是 Linux，Eclipse 是 macOS 宿主机进程，因此不能在 Linux Dockerfile 中写入 macOS Node。运行时提取到外置磁盘后，只替换插件目录中的 `node/bin/node`，保留 Polarion 自己的 JS 文件和 `node_modules`：
+容器是 Linux，Eclipse 是 macOS 宿主机进程，因此不能在 Linux Dockerfile 中写入 macOS Node。
+
+运行时提取到外置磁盘后，只替换插件目录中的 `node/bin/node`，保留 Polarion 自己的 JS 文件和 `node_modules`：
 
 ```bash
 ./polarion2506-arm-node.sh apply
@@ -196,7 +208,9 @@ source .env.local
 
 ## 启动 Java 应用
 
-依赖容器正常后，再在 Eclipse 中启动外置运行目录里的 `Polarion2506.launch`。当前方案仍然由 Eclipse/PDE 启动 Java，这样可以继续使用 target platform、插件开发和断点调试；容器不会自动执行 Polarion Java。
+依赖容器正常后，再在 Eclipse 中启动外置运行目录里的 `Polarion2506.launch`。
+
+当前方案仍然由 Eclipse/PDE 启动 Java，这样可以继续使用 target platform、插件开发和断点调试；容器不会自动执行 Polarion Java。
 
 如果 Eclipse 提示“工作空间已经被占用”，先不要删除锁文件。通常是之前的 Eclipse/PDE launch 还在运行，正在持有：
 
@@ -257,7 +271,9 @@ source .env.local
 ./polarion2506-parallel.sh start
 ```
 
-`.env.local`、安装 ZIP、运行目录和 Node 二进制已经在 `.gitignore` 中排除。每台电脑可以使用不同的外置磁盘路径和端口，但同一台电脑上同一个运行目录只应绑定一个 `polarion2506-services`。
+`.env.local`、安装 ZIP、运行目录和 Node 二进制已经在 `.gitignore` 中排除。
+
+每台电脑可以使用不同的外置磁盘路径和端口，但同一台电脑上同一个运行目录只应绑定一个 `polarion2506-services`。
 
 # 总结
 
